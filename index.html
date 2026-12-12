@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Interactive Kitchen &amp; Island AR | Photorealistic 3D Configurator</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Three.js 3D & WebXR Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Interactive HUD & WebXR DOM Overlay -->
+  <div id="ar-overlay">
+    <!-- Loading Screen -->
+    <div id="loading-overlay">
+      <div class="loader-card">
+        <div class="spinner"></div>
+        <h2>Loading Photorealistic Kitchen &amp; Island...</h2>
+        <p id="loading-progress-text">Preparing Cycles-baked GI textures &amp; 39 interactive doors</p>
+        <div class="progress-bar"><div id="progress-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- Top Header HUD -->
+    <header class="top-hud ui-interactive">
+      <div class="brand-box">
+        <span class="status-dot" id="mode-dot"></span>
+        <div>
+          <h1>Interactive Kitchen &amp; Island AR</h1>
+          <p id="status-subtitle">Click or tap any cabinet door or island drawer to open &amp; close</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="counter-pill" id="open-counter-pill">0 / 39 Open</div>
+        <button id="btn-qr-modal" class="glass-btn" type="button" title="Open on Mobile">
+          <span>Mobile AR / QR</span>
+        </button>
+        <button id="btn-exit-ar" class="glass-btn danger-btn hidden" type="button">
+          <span>Exit AR</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Active Door Info Toast -->
+    <div id="door-toast" class="door-toast hidden ui-interactive">
+      <div class="door-toast-info">
+        <strong id="toast-title">Cabinet Door</strong>
+        <span id="toast-meta">60.0 × 72.0 cm — Opened</span>
+      </div>
+      <button id="btn-toast-toggle" class="pill-btn accent" type="button">Close Door</button>
+    </div>
+
+    <!-- Android WebXR Surface Placement Prompt -->
+    <div id="xr-place-banner" class="xr-banner hidden ui-interactive">
+      <p id="xr-place-text">Point your phone at a flat floor or table surface, then tap below to lock in place</p>
+      <div class="xr-banner-btns">
+        <button id="btn-xr-place" class="primary-ar-btn" type="button">Lock Kitchen Here</button>
+        <button id="btn-xr-reposition" class="glass-btn hidden" type="button">Reposition</button>
+      </div>
+    </div>
+
+    <!-- Bottom Control Dock -->
+    <footer class="bottom-dock ui-interactive">
+      <!-- Row 1: Camera Presets (3D Studio) or Alignment Controls (WebXR) -->
+      <div id="studio-views-row" class="control-row">
+        <span class="row-label">View:</span>
+        <button class="chip-btn active" data-cam="overview" type="button">Overview</button>
+        <button class="chip-btn" data-cam="cabinets" type="button">Main Cabinets</button>
+        <button class="chip-btn" data-cam="island_front" type="button">Island Front</button>
+        <button class="chip-btn" data-cam="island_back" type="button">Island &amp; Drawers</button>
+      </div>
+
+      <div id="ar-transform-row" class="control-row hidden">
+        <span class="row-label">Align:</span>
+        <button id="btn-rot-left" class="chip-btn" type="button">Rotate -15°</button>
+        <button id="btn-rot-right" class="chip-btn" type="button">Rotate +15°</button>
+        <button id="btn-ar-down" class="chip-btn" type="button">Lower</button>
+        <button id="btn-ar-up" class="chip-btn" type="button">Raise</button>
+      </div>
+
+      <!-- Row 2: AR Scale & Bulk Door Controls -->
+      <div class="control-row split-row">
+        <div class="scale-group">
+          <span class="row-label">AR Scale:</span>
+          <button class="chip-btn scale-btn" data-scale="0.1" type="button">1:10 Tabletop</button>
+          <button class="chip-btn scale-btn" data-scale="0.25" type="button">1:4 Maquette</button>
+          <button class="chip-btn scale-btn active" data-scale="1.0" type="button">1:1 Room Scale</button>
+        </div>
+
+        <div class="doors-group">
+          <button id="btn-persona-toggle" class="chip-btn active" type="button">Persona: Walking</button>
+          <button id="btn-open-all" class="chip-btn highlight-chip" type="button">Open All Doors</button>
+          <button id="btn-close-all" class="chip-btn" type="button">Close All</button>
+        </div>
+      </div>
+
+      <!-- Row 3: True Surface-Locked Room AR Launchers (Android WebXR + iPhone ARKit Quick Look) -->
+      <div id="ar-launch-row" class="ar-launch-row">
+        <!-- Shown automatically when WebXR immersive-ar is supported (Android Chrome / Quest) -->
+        <button id="btn-start-webxr" class="primary-ar-btn hidden" type="button">
+          <span>Enter Room AR (Interactive Doors)</span>
+        </button>
+
+        <!-- Apple iOS / iPadOS ARKit Room-Locked Quick Look (Tap Triggers + Live Custom Door State) -->
+        <button id="btn-ios-room-ar" class="primary-ar-btn" type="button">
+          <span id="ios-ar-btn-label">iPhone Room AR (Interactive USDZ)</span>
+        </button>
+
+        <!-- Apple iOS / iPadOS ARKit Room-Locked Animated Doors & Walking Persona Showcase -->
+        <a id="link-ios-animated" rel="ar" href="./models/kitchen_animated.usdz" class="secondary-ar-btn">
+          <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" class="ar-rel-img" />
+          <span>iPhone Room AR (Animated + Persona)</span>
+        </a>
+
+        <!-- Hidden <a rel="ar"> anchor triggered programmatically for static or custom-state USDZ -->
+        <a id="hidden-usdz-anchor" rel="ar" href="./models/kitchen_interactive.usdz" class="hidden">
+          <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" />
+        </a>
+      </div>
+    </footer>
+  </div>
+
+  <!-- QR Code Modal -->
+  <div id="qr-modal" class="modal-backdrop hidden ui-interactive">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Open in Mobile AR (iPhone &amp; Android)</h3>
+        <button id="btn-close-qr" class="icon-close" type="button">✕</button>
+      </div>
+      <div class="qr-box">
+        <img id="qr-image" alt="Mobile AR QR Code" />
+      </div>
+      <p class="qr-url-box" id="qr-url-text">https://localhost:8443</p>
+      <ul class="qr-tips">
+        <li>Scan the QR code above with your <strong>iPhone</strong> or <strong>Android</strong> camera.</li>
+        <li><strong>Android (Chrome):</strong> Tap <em>Enter Room AR</em> to place the kitchen on your real floor and tap any cabinet door directly in AR.</li>
+        <li><strong>iPhone / iPad (Safari):</strong> Use <em>iPhone Room AR (Interactive USDZ)</em> (or open any doors in 3D first to inspect that exact open layout locked onto your real room floor) or <em>Animated Doors</em> for full motion in ARKit!</li>
+      </ul>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
