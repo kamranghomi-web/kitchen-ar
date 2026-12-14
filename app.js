@@ -183,104 +183,6 @@ const meshToDoorId = new Map();
 let activeToastDoorId = null;
 let loadedModelRoot = null;
 
-// --- Walking Human Persona around Kitchen Island & through Kitchen Aisle ---
-let personaRoot = null;
-let personaMixer = null;
-let personaState = "walking"; // "walking" | "paused" | "hidden"
-let personaProgress = 0.0; // [0, 1) around closed loop
-
-const PERSONA_WAYPOINTS = [
-  new THREE.Vector3(-2.40, 0, -0.16),
-  new THREE.Vector3(-1.20, 0, -0.16),
-  new THREE.Vector3(0.00, 0, -0.16),
-  new THREE.Vector3(1.20, 0, -0.16),
-  new THREE.Vector3(2.25, 0, -0.16),
-  new THREE.Vector3(2.60, 0, 0.22),
-  new THREE.Vector3(2.65, 0, 0.80),
-  new THREE.Vector3(2.60, 0, 1.38),
-  new THREE.Vector3(2.22, 0, 1.74),
-  new THREE.Vector3(1.00, 0, 1.76),
-  new THREE.Vector3(-0.20, 0, 1.76),
-  new THREE.Vector3(-1.40, 0, 1.76),
-  new THREE.Vector3(-2.28, 0, 1.74),
-  new THREE.Vector3(-2.66, 0, 1.38),
-  new THREE.Vector3(-2.70, 0, 0.80),
-  new THREE.Vector3(-2.66, 0, 0.22),
-];
-const personaPathCurve = new THREE.CatmullRomCurve3(PERSONA_WAYPOINTS, true, "catmullrom", 0.45);
-const personaLoopLength = personaPathCurve.getLength(); // ~13.65 m
-const PERSONA_WALK_SPEED = 1.18; // m/s natural human walking speed
-
-async function loadWalkingPersona() {
-  try {
-    const loader = new GLTFLoader();
-    const gltf = await new Promise((resolve, reject) => {
-      loader.load("./models/persona_walker.glb", resolve, undefined, reject);
-    });
-    personaRoot = new THREE.Group();
-    personaRoot.name = "WalkingHumanPersona";
-    const charScene = gltf.scene;
-    personaRoot.add(charScene);
-
-    charScene.traverse((node) => {
-      if (node.isMesh) {
-        node.castShadow = true;
-        node.receiveShadow = false;
-        node.frustumCulled = false;
-      }
-    });
-
-    kitchenAnchor.add(personaRoot);
-
-    if (gltf.animations && gltf.animations.length > 0) {
-      personaMixer = new THREE.AnimationMixer(charScene);
-      const walkClip =
-        gltf.animations.find((c) => /walk/i.test(c.name)) || gltf.animations[0];
-      const action = personaMixer.clipAction(walkClip);
-      action.play();
-    }
-    updatePersonaPose(0);
-  } catch (err) {
-    console.warn("Persona model load skipped:", err);
-  }
-}
-
-const _pPos = new THREE.Vector3();
-const _pTan = new THREE.Vector3();
-function updatePersonaPose(dt) {
-  if (!personaRoot || personaState === "hidden") return;
-  if (personaState === "walking") {
-    personaProgress = (personaProgress + (PERSONA_WALK_SPEED * dt) / personaLoopLength) % 1.0;
-    if (personaMixer) personaMixer.update(dt);
-  }
-  personaPathCurve.getPointAt(personaProgress, _pPos);
-  personaPathCurve.getTangentAt(personaProgress, _pTan);
-  personaRoot.position.set(_pPos.x, 0.002, _pPos.z);
-  // Mixamo GLB forward faces +Z in Three.js -> yaw = atan2(tan.x, tan.z)
-  personaRoot.rotation.set(0, Math.atan2(_pTan.x, _pTan.z), 0);
-}
-
-const btnPersonaToggle = document.getElementById("btn-persona-toggle");
-if (btnPersonaToggle) {
-  btnPersonaToggle.addEventListener("click", () => {
-    if (personaState === "walking") {
-      personaState = "paused";
-      btnPersonaToggle.textContent = "Persona: Paused";
-      btnPersonaToggle.classList.add("active");
-    } else if (personaState === "paused") {
-      personaState = "hidden";
-      if (personaRoot) personaRoot.visible = false;
-      btnPersonaToggle.textContent = "Persona: Hidden";
-      btnPersonaToggle.classList.remove("active");
-    } else {
-      personaState = "walking";
-      if (personaRoot) personaRoot.visible = true;
-      btnPersonaToggle.textContent = "Persona: Walking";
-      btnPersonaToggle.classList.add("active");
-    }
-  });
-}
-
 function getOpenDoorsCount() {
   let c = 0;
   for (const ctrl of doorControllers.values()) {
@@ -424,11 +326,7 @@ async function loadKitchenAssets() {
     openAll: () => setAllDoors(true),
     closeAll: () => setAllDoors(false),
     getOpenCount: getOpenDoorsCount,
-    getPersonaLoaded: () => Boolean(personaRoot),
-    getPersonaPosition: () => (personaRoot ? personaRoot.position.toArray() : null),
   };
-
-  loadWalkingPersona();
 }
 
 function setAllDoors(openState) {
@@ -832,9 +730,6 @@ renderer.setAnimationLoop((timestamp, xrFrame) => {
       }
     }
   }
-
-  // Update walking human persona along closed loop around island & kitchen aisle
-  updatePersonaPose(dt);
 
   // Smooth camera preset transitions
   if (camAnim && currentMode === "studio") {
